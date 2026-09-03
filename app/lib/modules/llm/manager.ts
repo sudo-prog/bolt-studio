@@ -201,6 +201,17 @@ export class LLMManager {
   }
 
   getDefaultProvider(): BaseProvider {
+    /*
+     * Vibe Studio: prefer Hermes (OmniRoute) as the default provider so chat
+     * works on first load with no configuration. Fall back to the first
+     * registered provider if Hermes is unavailable.
+     */
+    const hermes = this._providers.get('Hermes');
+
+    if (hermes) {
+      return hermes;
+    }
+
     const firstProvider = this._providers.values().next().value;
 
     if (!firstProvider) {
