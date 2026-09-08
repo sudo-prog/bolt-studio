@@ -2,6 +2,20 @@ import { BaseProvider, getOpenAILikeModel } from '~/lib/modules/llm/base-provide
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 import type { LanguageModelV1 } from 'ai';
+import { logger } from '~/utils/logger';
+
+interface OmniRouteModel {
+  id: string;
+  name?: string;
+  context_length?: number;
+  owned_by?: string;
+  type?: string;
+  status?: string;
+}
+
+interface OmniRouteModelsResponse {
+  data: OmniRouteModel[];
+}
 
 /**
  * Hermes — OmniRoute free-tier LLM gateway.
@@ -24,6 +38,69 @@ export default class HermesProvider extends BaseProvider {
     baseUrl: 'http://localhost:20128/v1',
     apiTokenKey: 'HERMES_API_KEY',
   };
+
+  async getDynamicModels(
+    apiKeys?: Record<string, string>,
+    settings?: IProviderSetting,
+    serverEnv: Record<string, string> = {},
+  ): Promise<ModelInfo[]> {
+    const { baseUrl, apiKey } = this.getProviderBaseUrlAndKey({
+      apiKeys,
+      providerSettings: settings,
+      serverEnv,
+      defaultBaseUrlKey: 'HERMES_BASE_URL',
+      defaultApiTokenKey: 'HERMES_API_KEY',
+    });
+
+    if (!baseUrl) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${baseUrl}/models`, {
+        headers: {
+          Authorization: `Bearer ${apiKey || 'no-key-required'}`,
+        },
+        signal: this.createTimeoutSignal(10_000),
+      });
+
+      if (!response.ok) {
+        logger.info(`${this.name}: Could not fetch /models (HTTP ${response.status}), using static models`);
+        return [];
+      }
+
+      const res = (await response.json()) as OmniRouteModelsResponse;
+      const dynamicModels: ModelInfo[] = [];
+
+      for (const model of res.data) {
+        // Only include free models:
+        // - auto/* virtual combos (dynamic free model selection)
+        // - openrouter/*:free models
+        // - free-stack, multi-provider-free* combos
+        const id = model.id;
+        if (
+          id.startsWith('auto/') ||
+          id.startsWith('free-stack') ||
+          id.startsWith('multi-provider-free') ||
+          (id.startsWith('openrouter/') && id.endsWith(':free'))
+        ) {
+          const contextLength = model.context_length ?? 128000;
+          dynamicModels.push({
+            name: id,
+            label: model.name || id,
+            provider: 'Hermes',
+            maxTokenAllowed: Math.min(contextLength, 64000),
+          });
+        }
+      }
+
+      logger.info(`${this.name}: Discovered ${dynamicModels.length} free models from OmniRoute`);
+      return dynamicModels;
+    } catch (error) {
+      logger.info(`${this.name}: Could not fetch dynamic models, using static list`, error);
+      return [];
+    }
+  }
 
   staticModels: ModelInfo[] = [
     {
