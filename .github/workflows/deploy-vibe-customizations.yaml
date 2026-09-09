@@ -29,9 +29,13 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         id: deploy
-        run: npx wrangler pages deploy build/client --project-name=bolt-studio
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CF_OAUTH_TOKEN }}
+          accountId: 8d8c3296c638bfd8e625724a8ab948a0
+          projectName: bolt-studio
+          directory: build/client
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify deployment
         run: |
