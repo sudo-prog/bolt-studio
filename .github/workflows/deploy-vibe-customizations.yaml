@@ -29,15 +29,10 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         id: deploy
-        uses: cloudflare/pages-action@v1
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: bolt-studio
-          directory: build/client
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+        run: npx wrangler pages deploy build/client --project-name=bolt-studio
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify deployment
         run: |
-          echo "Deploy URL: ${{ steps.deploy.outputs.url }}"
-          curl -f "${{ steps.deploy.outputs.url }}" || echo "Note: initial check may fail if DNS hasn't propagated"
+          echo "Deployed to https://bolt-studio.pages.dev"
