@@ -3,6 +3,7 @@ import { ClientOnly } from 'remix-utils/client-only';
 import { classNames } from '~/utils/classNames';
 import { PROVIDER_LIST } from '~/utils/constants';
 import { ModelSelector } from '~/components/chat/ModelSelector';
+import { ChatTabs } from '~/components/chat/ChatTabs';
 import { APIKeyManager } from './APIKeyManager';
 import { LOCAL_PROVIDERS } from '~/lib/stores/settings';
 import FilePreview from './FilePreview';
@@ -16,6 +17,7 @@ import { ExpoQrModal } from '~/components/workbench/ExpoQrModal';
 import styles from './BaseChat.module.scss';
 import type { ProviderInfo } from '~/types/model';
 import { ColorSchemeDialog } from '~/components/ui/ColorSchemeDialog';
+import { ChatTabPreview } from './ChatTabPreview';
 import type { DesignScheme } from '~/types/design-scheme';
 import type { ElementInfo } from '~/components/workbench/Inspector';
 import { McpTools } from './MCPTools';
@@ -66,6 +68,7 @@ interface ChatBoxProps {
 }
 
 export const ChatBox: React.FC<ChatBoxProps> = (props) => {
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   return (
     <div
       className={classNames(
@@ -168,6 +171,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
           </button>
         </div>
       )}
+      <ChatTabs />
       <div
         className={classNames('relative shadow-xs border border-bolt-elements-borderColor backdrop-blur rounded-lg')}
       >
@@ -263,6 +267,18 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
         <div className="flex justify-between items-center text-sm p-4 pt-2">
           <div className="flex gap-1 items-center">
             <ColorSchemeDialog designScheme={props.designScheme} setDesignScheme={props.setDesignScheme} />
+            <IconButton
+              title="Preview"
+              className="transition-all"
+              onClick={() => {
+                const url = window.prompt('Enter a URL to preview:', 'https://');
+                if (url) {
+                  setPreviewUrl(url.trim());
+                }
+              }}
+            >
+              <div className="i-ph:eye text-xl"></div>
+            </IconButton>
             <McpTools />
             <IconButton title="Upload file" className="transition-all" onClick={() => props.handleFileUpload()}>
               <div className="i-ph:paperclip text-xl"></div>
@@ -332,6 +348,23 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
           <ExpoQrModal open={props.qrModalOpen} onClose={() => props.setQrModalOpen(false)} />
         </div>
       </div>
+      {previewUrl && (
+        <div className="fixed inset-0 z-[9998] flex items-end justify-end p-4">
+          <div className="pointer-events-auto w-96 h-72 bg-bolt-elements-background-depth-1 rounded-lg border border-bolt-elements-borderColor shadow-xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-2 px-3 border-b border-bolt-elements-borderColor">
+              <span className="text-xs text-bolt-elements-textSecondary truncate">
+                Preview: {previewUrl}
+              </span>
+              <IconButton title="Close preview" onClick={() => setPreviewUrl(null)}>
+                <div className="i-ph:x text-lg"></div>
+              </IconButton>
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <ChatTabPreview url={previewUrl} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
