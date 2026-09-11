@@ -102,6 +102,10 @@ export const APIKeyManager: React.FC<APIKeyManagerProps> = ({ provider, apiKey, 
                   <div className="i-ph:check-circle-fill text-green-500 w-4 h-4" />
                   <span className="text-xs text-green-500">Set via environment variable</span>
                 </>
+              ) : !provider?.getApiKeyLink ? (
+                <>
+                  <span className="text-xs text-green-500">No API key required</span>
+                </>
               ) : (
                 <>
                   <div className="i-ph:x-circle-fill text-red-500 w-4 h-4" />

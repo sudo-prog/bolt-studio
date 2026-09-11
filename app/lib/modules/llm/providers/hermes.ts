@@ -17,11 +17,16 @@ import type { LanguageModelV1 } from 'ai';
  */
 export default class HermesProvider extends BaseProvider {
   name = 'Hermes';
-  getApiKeyLink = 'https://github.com/just-every/hermes-agent';
-  labelForGetApiKey = 'Get OmniRoute';
 
+  /*
+   * OmniRoute is self-hosted and does not require an API key.
+   * The base URL is resolved from the HERMES_BASE_URL environment variable
+   * (set as a Cloudflare Pages secret for deployed instances) or falls back
+   * to localhost:20128 for local development.
+   */
   config = {
     baseUrl: 'http://localhost:20128/v1',
+    baseUrlKey: 'HERMES_BASE_URL',
     apiTokenKey: 'HERMES_API_KEY',
   };
 
