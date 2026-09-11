@@ -17,6 +17,8 @@ jobs:
     env:
       NODE_OPTIONS: --max-old-space-size=4608
       VITE_BUILD_MINIFY: false
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
     steps:
       - name: Checkout
@@ -42,8 +44,7 @@ jobs:
         env:
           NODE_ENV: production
 
-      - name: Publish to Cloudflare Pages
-        id: publish
+      - name: Deploy to Cloudflare Pages
         uses: cloudflare/pages-action@v1
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
