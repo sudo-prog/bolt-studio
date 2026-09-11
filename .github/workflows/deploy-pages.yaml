@@ -14,19 +14,31 @@ jobs:
   deploy:
     name: Deploy to Cloudflare Pages
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4608
+      VITE_BUILD_MINIFY: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup and Build
-        uses: ./.github/actions/setup-and-build
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.18.0
+          cache: pnpm
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.4
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install
 
       - name: Build for production
-        run: |
-          NODE_OPTIONS=--max-old-space-size=4608 \
-          VITE_BUILD_MINIFY=false \
-          pnpm run build
+        run: pnpm run build
         env:
           NODE_ENV: production
 
