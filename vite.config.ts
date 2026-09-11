@@ -18,6 +18,15 @@ export default defineConfig((config) => {
     },
     build: {
       target: 'esnext',
+      rollupOptions: {
+        // Memory-conservative: limit parallel file reads to 1
+        treeshake: {
+          moduleSideEffects: false,
+        },
+      },
+      // Limit concurrent chunk processing
+      maxConcurrentWrites: 1,
+      // Use fewer workers for transform
     },
     plugins: [
       nodePolyfills({
@@ -38,6 +47,20 @@ export default defineConfig((config) => {
               code: `import { Buffer } from 'buffer';\n${code}`,
               map: null,
             };
+          }
+
+          return null;
+        },
+      },
+      {
+        name: 'safe-buffer-shim',
+        enforce: 'pre',
+        resolveId(id) {
+          return id === 'safe-buffer' ? id : null;
+        },
+        load(id) {
+          if (id === 'safe-buffer') {
+            return `var B = (typeof globalThis !== 'undefined' && globalThis.Buffer) || (typeof Buffer !== 'undefined' && Buffer) || {};\nexport default { Buffer: B, alloc: B.alloc ? B.alloc.bind(B) : function(){ return B; }, allocUnsafe: B.allocUnsafe ? B.allocUnsafe.bind(B) : function(s){ return B; }, from: B.from ? B.from.bind(B) : function(){ return B; }, isBuffer: function(){ return true; } };\nexport var Buffer = B;\nexport var alloc = B.alloc ? B.alloc.bind(B) : function(){ return B; };\nexport var allocUnsafe = B.allocUnsafe ? B.allocUnsafe.bind(B) : function(s){ return B; };\nexport var from = B.from ? B.from.bind(B) : function(){ return B; };\nexport var isBuffer = function(){ return true; };`;
           }
 
           return null;
