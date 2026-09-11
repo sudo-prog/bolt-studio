@@ -6,19 +6,13 @@ on:
       - main
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   deploy:
-    name: Deploy to Cloudflare Pages
+    name: Deploy
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: --max-old-space-size=4608
       VITE_BUILD_MINIFY: false
-      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
     steps:
       - name: Checkout
@@ -28,18 +22,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20.18.0
-          cache: pnpm
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 9.14.4
-          run_install: false
 
       - name: Install dependencies
         run: pnpm install
 
-      - name: Build for production
+      - name: Build
         run: pnpm run build
         env:
           NODE_ENV: production
