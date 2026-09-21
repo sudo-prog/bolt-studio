@@ -46,3 +46,9 @@ docs/instructions/Roadmap.md
 .cursorrules
 *.md
 .qodo
+
+# Containment/trash folders (consolidation artifacts, do not push)
+_CONTAINMENT*/
+_TRASH*.tar.gz
+_TRASH_*/
+BACKUP_*/
