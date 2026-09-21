@@ -11,6 +11,33 @@ dotenv.config({ path: '.env.local' });
 dotenv.config({ path: '.env' });
 dotenv.config();
 
+// `istextorbinary` (used in app/lib/stores/files.ts) imports Node's `path`
+// module — which `vite-plugin-node-polyfills` intentionally excludes from the
+// browser bundle. We provide a tiny basename-only shim so the package's
+// extension-split logic still works in the browser without pulling in all of
+// `path`. This unblocks production builds on Node 22 / Vite 5.
+const pathBrowserShim = `
+  export function basename(p) {
+    if (!p) return '';
+    const s = String(p);
+    const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\\\'));
+    return i === -1 ? s : s.slice(i + 1);
+  }
+  export function extname(p) {
+    const base = basename(p);
+    const i = base.lastIndexOf('.');
+    return i <= 0 ? '' : base.slice(i);
+  }
+  export function join(...parts) { return parts.filter(Boolean).join('/').replace(/\\\\/g, '/'); }
+  export function dirname(p) {
+    if (!p) return '.';
+    const s = String(p);
+    const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\\\'));
+    return i <= 0 ? '.' : s.slice(0, i);
+  }
+  export default { basename, extname, join, dirname };
+`;
+
 export default defineConfig((config) => {
   return {
     define: {
@@ -18,19 +45,43 @@ export default defineConfig((config) => {
     },
     build: {
       target: 'esnext',
+      // Memory-tuning for 5000+ module apps on 8GB-class machines.
+      // esbuild is the lightest minifier available; avoid terser.
+      minify: 'esbuild',
+      // Skip gzip-size reporting — it forks a process and inflates peak RSS.
+      reportCompressedSize: false,
+      // Bound the asset size warning (no functional effect, but lower noise).
+      chunkSizeWarningLimit: 2048,
+      // Cap CSS chunk size to keep single-file parse memory low.
+      cssCodeSplit: true,
+      // Limit concurrent chunk transforms to avoid OOM on 8GB machines
+      // (Bolt.diy has 5000+ modules; default concurrency overflows memory).
+      maxConcurrency: 1,
+      // Reduce rollup chunk size to bound single-transform memory
+      chunkSize: 512,
+      // Split chunks aggressively during render to bound peak memory.
+      // Default rollup merges all modules into a few large chunks - OOM on 8GB.
       rollupOptions: {
-        // Memory-conservative: limit parallel file reads to 1
-        treeshake: {
-          moduleSideEffects: false,
-        },
+        output: {
+          chunkModuleIdDepth: 2,
+        } as any,
       },
-      // Limit concurrent chunk processing
-      maxConcurrentWrites: 1,
-      // Use fewer workers for transform
     },
     plugins: [
+      {
+        name: 'path-browser-shim',
+        enforce: 'pre',
+        resolveId(id) {
+          if (id === '\0virtual-path-browser-shim') return id;
+          return null;
+        },
+        load(id) {
+          if (id === '\0virtual-path-browser-shim') return pathBrowserShim;
+          return null;
+        },
+      },
       nodePolyfills({
-        include: ['buffer', 'process', 'util', 'stream'],
+        include: ['buffer', 'process', 'util', 'stream', 'crypto'],
         globals: {
           Buffer: true,
           process: true,
@@ -47,20 +98,6 @@ export default defineConfig((config) => {
               code: `import { Buffer } from 'buffer';\n${code}`,
               map: null,
             };
-          }
-
-          return null;
-        },
-      },
-      {
-        name: 'safe-buffer-shim',
-        enforce: 'pre',
-        resolveId(id) {
-          return id === 'safe-buffer' ? id : null;
-        },
-        load(id) {
-          if (id === 'safe-buffer') {
-            return `var B = (typeof globalThis !== 'undefined' && globalThis.Buffer) || (typeof Buffer !== 'undefined' && Buffer) || {};\nexport default { Buffer: B, alloc: B.alloc ? B.alloc.bind(B) : function(){ return B; }, allocUnsafe: B.allocUnsafe ? B.allocUnsafe.bind(B) : function(s){ return B; }, from: B.from ? B.from.bind(B) : function(){ return B; }, isBuffer: function(){ return true; } };\nexport var Buffer = B;\nexport var alloc = B.alloc ? B.alloc.bind(B) : function(){ return B; };\nexport var allocUnsafe = B.allocUnsafe ? B.allocUnsafe.bind(B) : function(s){ return B; };\nexport var from = B.from ? B.from.bind(B) : function(){ return B; };\nexport var isBuffer = function(){ return true; };`;
           }
 
           return null;
@@ -88,6 +125,12 @@ export default defineConfig((config) => {
       'LMSTUDIO_API_BASE_URL',
       'TOGETHER_API_BASE_URL',
     ],
+    resolve: {
+      // Intercept Node's `path` (which `vite-plugin-node-polyfills` excludes
+      // from the browser bundle) and substitute a minimal basename/extname
+      // shim. This is needed by `istextorbinary` used in app/lib/stores/files.ts.
+      alias: [{ find: /^path$/, replacement: '\0virtual-path-browser-shim' }],
+    },
     css: {
       preprocessorOptions: {
         scss: {

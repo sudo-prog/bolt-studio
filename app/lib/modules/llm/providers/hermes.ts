@@ -2,6 +2,20 @@ import { BaseProvider, getOpenAILikeModel } from '~/lib/modules/llm/base-provide
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 import type { LanguageModelV1 } from 'ai';
+import { logger } from '~/utils/logger';
+
+interface OmniRouteModel {
+  id: string;
+  name?: string;
+  context_length?: number;
+  owned_by?: string;
+  type?: string;
+  status?: string;
+}
+
+interface OmniRouteModelsResponse {
+  data: OmniRouteModel[];
+}
 
 /**
  * Hermes — OmniRoute free-tier LLM gateway.
@@ -17,18 +31,80 @@ import type { LanguageModelV1 } from 'ai';
  */
 export default class HermesProvider extends BaseProvider {
   name = 'Hermes';
+  getApiKeyLink = 'https://github.com/just-every/hermes-agent';
+  labelForGetApiKey = 'Get OmniRoute';
 
-  /*
-   * OmniRoute is self-hosted and does not require an API key.
-   * The base URL is resolved from the HERMES_BASE_URL environment variable
-   * (set as a Cloudflare Pages secret for deployed instances) or falls back
-   * to localhost:20128 for local development.
-   */
   config = {
     baseUrl: 'http://localhost:20128/v1',
-    baseUrlKey: 'HERMES_BASE_URL',
     apiTokenKey: 'HERMES_API_KEY',
   };
+
+  async getDynamicModels(
+    apiKeys?: Record<string, string>,
+    settings?: IProviderSetting,
+    serverEnv: Record<string, string> = {},
+  ): Promise<ModelInfo[]> {
+    const { baseUrl, apiKey } = this.getProviderBaseUrlAndKey({
+      apiKeys,
+      providerSettings: settings,
+      serverEnv,
+      defaultBaseUrlKey: 'HERMES_BASE_URL',
+      defaultApiTokenKey: 'HERMES_API_KEY',
+    });
+
+    if (!baseUrl) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${baseUrl}/models`, {
+        headers: {
+          Authorization: `Bearer ${apiKey || 'no-key-required'}`,
+        },
+        signal: this.createTimeoutSignal(10_000),
+      });
+
+      if (!response.ok) {
+        logger.info(`${this.name}: Could not fetch /models (HTTP ${response.status}), using static models`);
+        return [];
+      }
+
+      const res = (await response.json()) as OmniRouteModelsResponse;
+      const dynamicModels: ModelInfo[] = [];
+
+      for (const model of res.data) {
+        /*
+         * Only include free models:
+         * - auto/* virtual combos (dynamic free model selection)
+         * - openrouter/*:free models
+         * - free-stack, multi-provider-free* combos
+         */
+        const id = model.id;
+
+        if (
+          id.startsWith('auto/') ||
+          id.startsWith('free-stack') ||
+          id.startsWith('multi-provider-free') ||
+          (id.startsWith('openrouter/') && id.endsWith(':free'))
+        ) {
+          const contextLength = model.context_length ?? 128000;
+          dynamicModels.push({
+            name: id,
+            label: model.name || id,
+            provider: 'Hermes',
+            maxTokenAllowed: Math.min(contextLength, 64000),
+          });
+        }
+      }
+
+      logger.info(`${this.name}: Discovered ${dynamicModels.length} free models from OmniRoute`);
+
+      return dynamicModels;
+    } catch (error) {
+      logger.info(`${this.name}: Could not fetch dynamic models, using static list`, error);
+      return [];
+    }
+  }
 
   staticModels: ModelInfo[] = [
     {
@@ -114,6 +190,95 @@ export default class HermesProvider extends BaseProvider {
       label: 'Dolphin Mistral 24B Venice',
       provider: 'Hermes',
       maxTokenAllowed: 32000,
+    },
+
+    /*
+     * Individual OpenRouter free models (direct route, no round-robin).
+     * Source: mcp__omniroute__omniroute_list_combos → combo 'openrouter-free-coding'
+     */
+    {
+      name: 'openrouter/nvidia/nemotron-3.5-lightning:free',
+      label: '🟢 NVIDIA Nemotron 3.5 Lightning (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+      label: '🟢 NVIDIA Nemotron 3 Nano Omni 30B Reasoning (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/nvidia/nemotron-3-super-120b-a12b:free',
+      label: '🟢 NVIDIA Nemotron 3 Super 120B A12B (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/google/gemma-4-26b-a4b-it:free',
+      label: '🟢 Google Gemma 4 26B A4B IT (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/google/gemma-4-31b-it:free',
+      label: '🟢 Google Gemma 4 31B IT (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/poolside/laguna-s-2.1:free',
+      label: '🟢 Poolside Laguna S 2.1 (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/openai/gpt-oss-20b:free',
+      label: '🟢 OpenAI GPT-OSS 20B (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/thinkingmachines/inkling-small:free',
+      label: '🟢 Thinking Machines Inkling Small (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/z-ai/glm-5.2:free',
+      label: '🟢 Z.AI GLM 5.2 (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/minimax/minimax-m3:free',
+      label: '🟢 MiniMax M3 (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/inclusionai/ling-3.0-flash:free',
+      label: '🟢 InclusionAI Ling 3.0 Flash (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/cohere/north-mini-code:free',
+      label: '🟢 Cohere North Mini Code (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/nvidia/nemotron-3-nano-30b-a3b:free',
+      label: '🟢 NVIDIA Nemotron 3 Nano 30B A3B (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
+    },
+    {
+      name: 'openrouter/nvidia/nemotron-nano-9b-v2:free',
+      label: '🟢 NVIDIA Nemotron Nano 9B v2 (Free)',
+      provider: 'Hermes',
+      maxTokenAllowed: 16000,
     },
   ];
 

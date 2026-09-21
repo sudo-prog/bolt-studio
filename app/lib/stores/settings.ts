@@ -88,6 +88,22 @@ const getInitialProviderSettings = (): ProviderSetting => {
 
   // Start with default settings
   PROVIDER_LIST.forEach((provider) => {
+    /*
+     * Vibe Studio: seed Hermes (OmniRoute) with localhost base URL + apiKey
+     * so the chat works on first load without user configuration.
+     */
+    if (provider.name === 'Hermes') {
+      initialSettings[provider.name] = {
+        ...provider,
+        settings: {
+          enabled: true,
+          baseUrl: 'http://localhost:20128/v1',
+          apiKey: 'no-key-required',
+        },
+      };
+      return;
+    }
+
     initialSettings[provider.name] = {
       ...provider,
       settings: {
