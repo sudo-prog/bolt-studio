@@ -12,7 +12,7 @@
   },
   "scripts": {
     "deploy": "npm run build && wrangler pages deploy",
-    "build": "cross-env NODE_OPTIONS=--max-old-space-size=5120 NODE_NO_WARNINGS=1 remix vite:build",
+    "build": "cross-env NODE_OPTIONS=--max-old-space-size=5120 NODE_NO_WARNINGS=1 remix vite:build && cp -r build/server build/client/server",
     "build:debug": "cross-env NODE_OPTIONS=--max-old-space-size=5120 NODE_NO_WARNINGS=1 DEBUG=remix:* remix vite:build",
     "dev": "node pre-start.cjs  && cross-env NODE_OPTIONS=--max-old-space-size=4096 remix vite:dev",
     "test": "vitest --run",
